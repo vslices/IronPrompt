@@ -59,6 +59,9 @@ namespace IronPrompt.Models
 
         [JsonPropertyName("imagePaths")]
         public System.Collections.Generic.List<string> ImagePaths { get; set; } = new();
+
+        [JsonPropertyName("executionSummary")]
+        public string ExecutionSummary { get; set; } = string.Empty;
     }
 
     public class ChatSessionData

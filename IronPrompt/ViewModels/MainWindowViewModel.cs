@@ -77,6 +77,13 @@ public partial class ChatMessageViewModel : ObservableObject
     [ObservableProperty]
     private bool _isWaiting;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasExecutionSummary))]
+    private string _executionSummary = string.Empty;
+    public bool HasExecutionSummary => !string.IsNullOrEmpty(ExecutionSummary);
+    public bool IsPendingTurn { get; set; }
+    public bool InterpretThinkingTags { get; set; } = true;
+
     public ObservableCollection<MessagePartViewModel> Parts { get; } = new();
     public ObservableCollection<string> ImagePaths { get; } = new();
 
@@ -135,12 +142,12 @@ public partial class ChatMessageViewModel : ObservableObject
         bool isThinkingActive = IsThinking;
         bool hasThinkingText = HasThinking;
 
-        int thinkStart = fullText.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
+        int thinkStart = InterpretThinkingTags ? fullText.IndexOf("<think>", StringComparison.OrdinalIgnoreCase) : -1;
         int tagLength = 7;
         int endTagLength = 8;
         string endTag = "</think>";
 
-        if (thinkStart < 0)
+        if (InterpretThinkingTags && thinkStart < 0)
         {
             thinkStart = fullText.IndexOf("<thought>", StringComparison.OrdinalIgnoreCase);
             if (thinkStart >= 0)
@@ -435,11 +442,13 @@ public partial class ChatSessionViewModel : ObservableObject
 
         foreach (var msg in this.Messages)
         {
+            if (msg.IsPendingTurn) continue;
             var msgData = new ChatMessageData
             {
                 SenderName = msg.SenderName,
                 IsUser = msg.IsUser,
-                RawContent = msg.GetRawContent()
+                RawContent = msg.GetRawContent(),
+                ExecutionSummary = msg.ExecutionSummary
             };
             foreach (var path in msg.ImagePaths)
             {
@@ -469,7 +478,7 @@ public partial class ChatSessionViewModel : ObservableObject
     }
 }
 
-public partial class MainWindowViewModel : ObservableObject
+public partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     public static string CurrentLanguageStatic { get; set; } = 
         System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("tr", System.StringComparison.OrdinalIgnoreCase) ? "tr" : "en";
@@ -547,7 +556,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
     public string GonderButton => CurrentLanguage == "tr" ? "Gönder" : "Send";
     public string SeciliSohbetYok => CurrentLanguage == "tr" ? "Seçili Sohbet Yok" : "No Chat Selected";
-    public string ModelLabel => CurrentLanguage == "tr" ? "Model:" : "Model:";
+    public string ModelLabel => IsHarnessMode ? "Principal:" : "Model:";
     public string DusunmeSureciHeader => CurrentLanguage == "tr" ? "Düşünme Süreci" : "Thinking Process";
     public string DusunuyorText => CurrentLanguage == "tr" ? "Düşünüyor..." : "Thinking...";
     public string TamamlandiText => CurrentLanguage == "tr" ? "Tamamlandı" : "Completed";
@@ -564,7 +573,7 @@ public partial class MainWindowViewModel : ObservableObject
     public string KopyalaText => CurrentLanguage == "tr" ? "Kopyala" : "Copy";
     public string KopyalandiText => CurrentLanguage == "tr" ? "Kopyalandı!" : "Copied!";
     public string KodBloguHeader => CurrentLanguage == "tr" ? "KOD BLOĞU" : "CODE BLOCK";
-    public string OllamaOfflineWarning => CurrentLanguage == "tr" 
+    public string OllamaOfflineWarning => IsHarnessMode ? "Harness unavailable. Check the local bridge and restart deliberately." : CurrentLanguage == "tr" 
         ? "Ollama çalışmıyor! Lütfen arka planda Ollama uygulamasını başlatın..." 
         : "Ollama is not running! Please start the Ollama application in the background...";
     public string ImageAttachTooltip => CurrentLanguage == "tr"
@@ -751,18 +760,24 @@ public partial class MainWindowViewModel : ObservableObject
     partial void OnIsOllamaOnlineChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSendPrompt));
+        OnPropertyChanged(nameof(CanManageModels));
         OnPropertyChanged(nameof(IsAttachmentEnabled));
     }
 
     partial void OnIsGeneratingChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSendPrompt));
+        OnPropertyChanged(nameof(CanManageModels));
         OnPropertyChanged(nameof(IsAttachmentEnabled));
     }
 
     public bool CanSendPrompt => IsOllamaOnline && !IsGenerating;
 
-    public bool IsAttachmentEnabled => IsModelVisionCompatible && CanSendPrompt;
+    public bool IsAttachmentEnabled => !IsHarnessMode && IsModelVisionCompatible && CanSendPrompt;
+    public bool CanManageModels => !IsHarnessMode && CanSendPrompt;
+    public bool IsHarnessMode => _chatProvider is HarnessChatProvider;
+    [ObservableProperty]
+    private string _harnessStatus = string.Empty;
 
     public ObservableCollection<ChatSessionViewModel> Sessions { get; } = new();
 
@@ -771,6 +786,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async Task<bool> TryAddPendingImage(string sourcePathOrBytes, byte[]? bytes = null)
     {
+        if (IsHarnessMode) return false;
         var modelName = string.IsNullOrWhiteSpace(SelectedSession?.Subtitle) ? "gemma4:e4b" : SelectedSession.Subtitle;
         
         bool isOnline = false;
@@ -840,17 +856,9 @@ public partial class MainWindowViewModel : ObservableObject
 
     private int _sessionCounter = 1;
 
-    private readonly string _storagePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), 
-        "IronPrompt", 
-        "Sessions"
-    );
-
-    private readonly string _imagesPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), 
-        "IronPrompt", 
-        "Images"
-    );
+    private readonly string _storagePath;
+    private readonly string _imagesPath;
+    private readonly System.Threading.SemaphoreSlim _saveGate = new(1, 1);
 
     public string AddPendingImage(string sourcePathOrBytes, byte[]? bytes = null)
     {
@@ -1009,20 +1017,40 @@ public partial class MainWindowViewModel : ObservableObject
     private static readonly HttpClient ChatHttpClient = new();
     private readonly IChatProvider _chatProvider;
 
-    public MainWindowViewModel() : this(new OllamaChatProvider(ChatHttpClient)) { }
+    private static IChatProvider CreateProvider()
+    {
+        var config = HarnessConfiguration.FromEnvironment();
+        return config is null ? new OllamaChatProvider(ChatHttpClient) : new HarnessChatProvider(config);
+    }
+
+    public MainWindowViewModel() : this(CreateProvider()) { }
+
+    public void Dispose()
+    {
+        if (_chatProvider is IDisposable disposable) disposable.Dispose();
+    }
 
     public MainWindowViewModel(IChatProvider chatProvider)
     {
         _chatProvider = chatProvider ?? throw new ArgumentNullException(nameof(chatProvider));
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronPrompt");
+        if (_chatProvider is HarnessChatProvider harness)
+        {
+            var config = harness.Configuration;
+            root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronPrompt.Harness", config.StorageKey);
+            HarnessStatus = $"Local Harness · Principal {config.Principal} · Research {config.Research} · Extract {config.Extract} · {config.Capture} · preflight on first send";
+        }
+        _storagePath = Path.Combine(root, "Sessions");
+        _imagesPath = Path.Combine(root, "Images");
         _selectedSession = new ChatSessionViewModel
         {
             Id = "loading",
             Title = _currentLanguage == "tr" ? "Yükleniyor..." : "Loading...",
-            Subtitle = "gemma4:e4b"
+            Subtitle = (_chatProvider as HarnessChatProvider)?.Configuration.Principal ?? "gemma4:e4b"
         };
         // Run heavy I/O and network initialization tasks on a background thread to keep UI startup instant
         _ = Task.Run(async () => await LoadSessionsAsync());
-        _ = Task.Run(async () => await StartOllamaConnectionCheck());
+        if (!IsHarnessMode) _ = Task.Run(async () => await StartOllamaConnectionCheck());
     }
 
 
@@ -1152,7 +1180,9 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 SenderName = msg.SenderName,
                 IsUser = msg.IsUser,
-                IsWaiting = false
+                IsWaiting = false,
+                InterpretThinkingTags = !IsHarnessMode,
+                ExecutionSummary = msg.ExecutionSummary
             };
             msgVm.SetRawContent(msg.RawContent);
             if (msg.ImagePaths != null)
@@ -1171,26 +1201,36 @@ public partial class MainWindowViewModel : ObservableObject
 
     public async Task SaveSessionAsync(ChatSessionViewModel session)
     {
+        await _saveGate.WaitAsync();
         try
         {
             var data = session.ToData();
             var filePath = Path.Combine(_storagePath, $"{session.Id}.json");
             var json = JsonSerializer.Serialize(data, OllamaJsonContext.Default.ChatSessionData);
-            await File.WriteAllTextAsync(filePath, json);
+            var temporary = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllTextAsync(temporary, json);
+                File.Move(temporary, filePath, overwrite: true);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"Oturum kaydetme hatası: {ex.Message}");
+            if (IsHarnessMode) HarnessStatus = "Conversation save failed; do not assume persistence.";
         }
+        finally { _saveGate.Release(); }
     }
 
     [RelayCommand]
     private void CreateNewSession()
     {
+        if (IsHarnessMode && IsGenerating) return;
         string defaultTitle = CurrentLanguage == "tr" ? "Yeni Sohbet" : "New Chat";
         
         // Find default model dynamically based on installed local models
-        string defaultModel = "gemma4:e4b";
+        string defaultModel = (_chatProvider as HarnessChatProvider)?.Configuration.Principal ?? "gemma4:e4b";
         if (LocalModels.Count > 0)
         {
             bool activeModelInstalled = false;
@@ -1230,20 +1270,20 @@ public partial class MainWindowViewModel : ObservableObject
         _ = SaveSessionAsync(newSession);
         
         // Immediately open the model manager so the user can verify/select their model choice
-        _ = OpenModelManager();
+        if (!IsHarnessMode) _ = OpenModelManager();
     }
 
     [RelayCommand]
     private async Task SendMessage()
     {
-        await StartOllamaConnectionCheck();
-        if (string.IsNullOrWhiteSpace(InputText) || SelectedSession == null || IsGenerating || !IsOllamaOnline) return;
+        if (!IsHarnessMode) await StartOllamaConnectionCheck();
+        if (string.IsNullOrWhiteSpace(InputText) || SelectedSession == null || SelectedSession.Id == "loading" || IsGenerating || !IsOllamaOnline) return;
 
         var session = SelectedSession;
         var modelName = string.IsNullOrWhiteSpace(session.Subtitle) ? "gemma4:e4b" : session.Subtitle;
 
         // Verify model exists before sending prompt to avoid 404 rejections
-        bool modelExists = await VerifyModelExistsAsync(modelName);
+        bool modelExists = IsHarnessMode || await VerifyModelExistsAsync(modelName);
         if (!modelExists)
         {
             var warningText = GecersizModelWarning;
@@ -1275,7 +1315,8 @@ public partial class MainWindowViewModel : ObservableObject
         InputText = string.Empty;
 
         var senderName = CurrentLanguage == "tr" ? "Sen" : "You";
-        var userMessage = new ChatMessageViewModel { SenderName = senderName, IsUser = true, IsWaiting = false };
+        var userMessage = new ChatMessageViewModel { SenderName = senderName, IsUser = true, IsWaiting = false,
+            IsPendingTurn = IsHarnessMode, InterpretThinkingTags = !IsHarnessMode };
         userMessage.AppendAndParse(prompt);
         foreach (var imgPath in PendingImagePaths)
         {
@@ -1284,12 +1325,14 @@ public partial class MainWindowViewModel : ObservableObject
         session.Messages.Add(userMessage);
         PendingImagePaths.Clear();
 
-        var gemmaMessage = new ChatMessageViewModel { SenderName = modelName, IsUser = false, IsWaiting = true };
+        var gemmaMessage = new ChatMessageViewModel { SenderName = modelName, IsUser = false, IsWaiting = true,
+            IsPendingTurn = IsHarnessMode, InterpretThinkingTags = !IsHarnessMode };
         session.Messages.Add(gemmaMessage);
 
         try
         {
             IsGenerating = true;
+            if (IsHarnessMode) HarnessStatus = "Harness executing locally (final response on completion)...";
             var messages = new List<ChatInputMessage>();
             foreach (var msg in session.Messages)
             {
@@ -1304,8 +1347,9 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 if (!string.IsNullOrEmpty(update.Thinking))
                     gemmaMessage.AppendAndParse("", update.Thinking);
-                if (!string.IsNullOrEmpty(update.Content))
+                if (!string.IsNullOrEmpty(update.Content) || update.Done)
                     gemmaMessage.AppendAndParse(update.Content);
+                if (update.ExecutionSummary is not null) gemmaMessage.ExecutionSummary = update.ExecutionSummary;
             }
 
             if ((session.Title.StartsWith("Yeni Sohbet") || session.Title.StartsWith("New Chat")) && prompt.Length > 15)
@@ -1313,10 +1357,21 @@ public partial class MainWindowViewModel : ObservableObject
                 session.Title = prompt.Substring(0, 15) + "...";
             }
 
+            userMessage.IsPendingTurn = gemmaMessage.IsPendingTurn = false;
+            if (IsHarnessMode) HarnessStatus = "Harness turn completed. Execution details attached to the response.";
             await SaveSessionAsync(session);
         }
         catch (Exception ex)
         {
+            if (_chatProvider is HarnessChatProvider harness)
+            {
+                session.Messages.Remove(gemmaMessage);
+                session.Messages.Remove(userMessage);
+                if (SelectedSession == session) InputText = prompt;
+                HarnessStatus = ex.Message;
+                if (harness.Faulted) IsOllamaOnline = false;
+                return;
+            }
             string errPrefix = CurrentLanguage == "tr" ? "Hata" : "Error";
             gemmaMessage.AppendAndParse($"{errPrefix}: {ex.Message}");
         }
@@ -1329,7 +1384,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void DeleteSession(ChatSessionViewModel session)
     {
-        if (session == null) return;
+        if (session == null || (IsHarnessMode && IsGenerating)) return;
 
         if (SelectedSession == session)
         {
@@ -1374,6 +1429,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private async Task OpenModelManager()
     {
+        if (IsHarnessMode) return;
         IsModelManagerOpen = true;
         HasDownloadError = false;
         DownloadStatus = string.Empty;

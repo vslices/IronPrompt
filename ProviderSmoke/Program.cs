@@ -2,6 +2,22 @@ using IronPrompt.Services;
 using System.Net;
 using System.Text;
 
+if (args.Length == 1 && args[0] == "--fake-bridge")
+{
+    Console.WriteLine("{\"v\":1,\"type\":\"ready\",\"principal\":\"p\",\"research\":\"r\",\"extract\":\"e\"}");
+    int count = 0;
+    while (Console.ReadLine() is { } line)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(line);
+        var row = doc.RootElement;
+        var id = row.GetProperty("id").GetString();
+        var session = row.GetProperty("session_id").GetString();
+        var mode = ++count == 1 ? "fresh" : "native_continuation";
+        Console.WriteLine("{\"v\":1,\"type\":\"result\",\"id\":\"" + id + "\",\"session_id\":\"" + session + "\",\"history_mode\":\"" + mode + "\",\"output\":\"answer\",\"error\":null,\"drained\":true,\"elapsed_seconds\":1.0,\"counts\":{\"requests\":1,\"input_tokens\":10,\"output_tokens\":2},\"model_usage\":[],\"events\":[],\"behavior_trace\":null}");
+    }
+    return;
+}
+
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 var path = Path.GetTempFileName();
 try
@@ -31,6 +47,18 @@ try
     cancelled.Cancel();
     try { await foreach (var _ in provider.StreamAsync(request, cancelled.Token)) {} throw new Exception("missing cancellation"); }
     catch (OperationCanceledException) {}
+    using var harness = new HarnessChatProvider(new HarnessConfiguration(".", "p", "r", "e"), () =>
+    {
+        var info = new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!);
+        info.ArgumentList.Add("--fake-bridge");
+        return info;
+    });
+    var a = new ChatRequest("s", "p", [new("user", "hello", "", [])]);
+    var b = new ChatRequest("s", "p", [new("user", "hello", "", []), new("assistant", "answer", "", []), new("user", "again", "", [])]);
+    await foreach (var update in harness.StreamAsync(a))
+        Check(update.Done && update.Content == "answer" && update.ExecutionSummary!.Contains("fresh"), "first bridge result");
+    await foreach (var update in harness.StreamAsync(b))
+        Check(update.Done && update.ExecutionSummary!.Contains("native_continuation"), "persistent bridge result");
     Console.WriteLine("Provider smoke checks passed.");
 }
 finally { File.Delete(path); }
