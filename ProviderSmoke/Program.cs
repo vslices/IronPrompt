@@ -19,6 +19,22 @@ if (args.Length == 1 && args[0] == "--fake-bridge")
 }
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
+if (args.Length == 3 && args[0] == "--real-bridge")
+{
+    using var real = new HarnessChatProvider(new HarnessConfiguration(args[1], "principal", "research", "extract",
+        Seconds: 15, Endpoint: args[2]));
+    var request = new ChatRequest("integration-session", "principal", [new("user", "Extract: Name must be unique", "", [])]);
+    await foreach (var update in real.StreamAsync(request))
+        Check(update.Content == "Integrated" && update.ExecutionSummary!.Contains("extract: succeeded") &&
+            update.ExecutionSummary.Contains("fresh"), "real first turn and delegation");
+    var next = new ChatRequest("integration-session", "principal",
+        [new("user", "Extract: Name must be unique", "", []), new("assistant", "Integrated", "", []), new("user", "Continue.", "", [])]);
+    await foreach (var update in real.StreamAsync(next))
+        Check(update.Content == "Integrated" && update.ExecutionSummary!.Contains("native_continuation"), "real continuation");
+    Console.WriteLine("Real local bridge passed (scripted provider, no model inference).");
+    return;
+}
+
 var path = Path.GetTempFileName();
 try
 {

@@ -28,7 +28,8 @@ using System.Threading.Tasks;
 namespace IronPrompt.Services;
 
 public sealed record HarnessConfiguration(string Root, string Principal, string Research, string Extract,
-    int Seconds = 180, int Requests = 16, int Tokens = 16000, int Delegations = 4, string Capture = "operational")
+    int Seconds = 180, int Requests = 16, int Tokens = 16000, int Delegations = 4, string Capture = "operational",
+    string Endpoint = "http://127.0.0.1:11434/v1")
 {
     public static HarnessConfiguration? FromEnvironment()
     {
@@ -49,13 +50,14 @@ public sealed record HarnessConfiguration(string Root, string Principal, string 
             throw new InvalidOperationException("Invalid Harness capture mode.");
         return new(Path.GetFullPath(root), Read("PRINCIPAL"), Read("RESEARCH"), Read("EXTRACT"),
             Number("SECONDS",180,1,3600), Number("REQUESTS",16,1,10000),
-            Number("TOKENS",16000,1,10000000), Number("DELEGATIONS",4,0,10000), capture);
+            Number("TOKENS",16000,1,10000000), Number("DELEGATIONS",4,0,10000), capture,
+            Environment.GetEnvironmentVariable("IRONPROMPT_HARNESS_ENDPOINT") ?? "http://127.0.0.1:11434/v1");
     }
 
     public string StorageKey => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
         string.Join("\n", Root, Principal, Research, Extract, Seconds.ToString(CultureInfo.InvariantCulture),
             Requests.ToString(CultureInfo.InvariantCulture), Tokens.ToString(CultureInfo.InvariantCulture),
-            Delegations.ToString(CultureInfo.InvariantCulture), Capture))))[..24];
+            Delegations.ToString(CultureInfo.InvariantCulture), Capture, Endpoint))))[..24];
 
     internal ProcessStartInfo StartInfo()
     {
@@ -66,7 +68,7 @@ public sealed record HarnessConfiguration(string Root, string Principal, string 
             "-Principal", Principal, "-Research", Research, "-Extract", Extract,
             "-Seconds", Seconds.ToString(CultureInfo.InvariantCulture), "-Requests", Requests.ToString(CultureInfo.InvariantCulture),
             "-Tokens", Tokens.ToString(CultureInfo.InvariantCulture), "-Delegations", Delegations.ToString(CultureInfo.InvariantCulture),
-            "-Capture", Capture })
+            "-Capture", Capture, "-Endpoint", Endpoint })
             info.ArgumentList.Add(arg);
         return info;
     }

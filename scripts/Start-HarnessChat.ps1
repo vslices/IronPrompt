@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Principal,
     [Parameter(Mandatory)][string]$Research,
     [Parameter(Mandatory)][string]$Extract,
+    [string]$Endpoint='http://127.0.0.1:11434/v1',
     [ValidateRange(1,3600)][int]$Seconds=180,
     [ValidateRange(1,10000)][int]$Requests=16,
     [ValidateRange(1,10000000)][int]$Tokens=16000,
@@ -18,7 +19,7 @@ $exe=(Resolve-Path $Executable).Path
 if (!(Test-Path (Join-Path $root 'agent_harness/chat_bridge.py'))) { throw 'Use the chat bridge revision of Agent Harness.' }
 $null=Get-Command pwsh -ErrorAction Stop
 $null=Get-Command uv -ErrorAction Stop
-$values=@{ ROOT=$root; PRINCIPAL=$Principal; RESEARCH=$Research; EXTRACT=$Extract; SECONDS="$Seconds"; REQUESTS="$Requests"; TOKENS="$Tokens"; DELEGATIONS="$Delegations"; CAPTURE=$Capture }
+$values=@{ ROOT=$root; PRINCIPAL=$Principal; RESEARCH=$Research; EXTRACT=$Extract; SECONDS="$Seconds"; REQUESTS="$Requests"; TOKENS="$Tokens"; DELEGATIONS="$Delegations"; CAPTURE=$Capture; ENDPOINT=$Endpoint }
 $previous=@{}
 try {
     foreach ($key in $values.Keys) {

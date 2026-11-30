@@ -1,8 +1,6 @@
 name: NativeAOT chat provider verification
 on:
   pull_request:
-  push:
-    branches: [feat/chat-provider-boundary, feat/agent-harness-chat]
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,3 +22,24 @@ jobs:
         run: |
           if (!(Test-Path publish/IronPrompt.exe)) { throw "Native executable missing" }
           if (Test-Path publish/IronPrompt.dll) { throw "Managed entry assembly unexpectedly published" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: vslices/agent-harness
+          ref: 916585b1d53ecf33c6936a0496b113c185e2015c
+          path: integration/harness
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: vslices/tsdantic-ai
+          ref: 9c31a2167174e51222d07dab10c195ad7c49040f
+          path: integration/harness/vendor/tsdantic-ai
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        with:
+          enable-cache: false
+      - name: Prepare pinned Harness environment
+        shell: pwsh
+        run: ./integration/harness/scripts/harness.ps1 -Action Prepare
+      - name: Native executable through real Harness and scripted loopback
+        shell: pwsh
+        run: uv run --no-project --python 3.12 python ProviderSmoke/verify_real_bridge.py smoke/ProviderSmoke.exe integration/harness
