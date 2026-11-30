@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/api/status':
             self.reply({'cloud': {'disabled': True}})
         elif self.path == '/api/tags':
-            self.reply({'models': [{'name': name, 'digest': name + '-digest',
+            self.reply({'models': [{'name': name, 'digest': name + '-digest', 'size': 100,
                         'details': {'quantization_level': 'Q4'}} for name in models]})
         elif self.path == '/api/version':
             self.reply({'version': 'scripted'})
