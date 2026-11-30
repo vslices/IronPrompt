@@ -622,7 +622,7 @@ limitations under the License.
                                     <GradientStop Color="#FF6B6B" Offset="1"/>
                                 </LinearGradientBrush>
                             </Border.BorderBrush>
-                            <TextBox x:Name="PromptTextBox"
+                            <TextBox x:Name="PromptTextBox" AutomationProperties.AutomationId="PromptTextBox"
                                      Classes="prompt-input"
                                      Background="Transparent" Foreground="White" BorderThickness="0" 
                                      PlaceholderText="{Binding GemmaSorPlaceholder}" Text="{Binding InputText, UpdateSourceTrigger=PropertyChanged}"
@@ -634,7 +634,7 @@ limitations under the License.
                                      ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                         </Border>
                         
-                        <Button Grid.Column="2" Command="{Binding SendMessageCommand}" IsEnabled="{Binding CanSendPrompt}" Width="80" Height="36" CornerRadius="18" VerticalAlignment="Center">
+                        <Button x:Name="SendPromptButton" AutomationProperties.AutomationId="SendPromptButton" Grid.Column="2" Command="{Binding SendMessageCommand}" IsEnabled="{Binding CanSendPrompt}" Width="80" Height="36" CornerRadius="18" VerticalAlignment="Center">
                             <Button.Background>
                                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
                                     <GradientStop Color="#00B4D8" Offset="0"/>

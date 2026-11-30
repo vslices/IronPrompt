@@ -22,3 +22,5 @@ The existing view/persistence architecture has not been optimized yet. No claims
 Cross-repository CI pins Harness `916585b1d53ecf33c6936a0496b113c185e2015c` and tests the published NativeAOT provider through the actual PowerShell/uv/Python bridge, using a scripted loopback provider. The optional `-Endpoint` still has to pass Harness's literal loopback validation. No actual model or graphical UI execution is asserted by this test.
 
 The experimental CI artifact, when its checks pass, includes the published UI, launcher, instructions and upstream license (not the Harness runtime or model weights). The unused reflection-based ViewLocator registration was removed in favor of the existing explicit compiled data templates. Session switching is disabled during Harness execution so failed turns can restore the input without crossing sessions.
+
+Composition E2E support: explicitly supplied test storage and window settings paths keep the actual Avalonia view and ViewModel isolated from user data; the default production construction remains unchanged. The prompt and send controls have stable automation identifiers. No test transport in the production application.

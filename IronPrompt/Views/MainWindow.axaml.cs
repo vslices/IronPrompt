@@ -24,17 +24,18 @@ namespace IronPrompt.Views
 {
     public partial class MainWindow : Window
     {
-        private readonly string _settingsPath = System.IO.Path.Combine(
-            System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), 
-            "IronPrompt", 
-            "window_settings.json"
-        );
+        private readonly string _settingsPath;
 
         private ScrollViewer? _chatScrollViewer;
         private ChatSessionViewModel? _currentSession;
 
-        public MainWindow()
+        public MainWindow() : this(null) { }
+
+        public MainWindow(string? settingsPath)
         {
+            _settingsPath = settingsPath ?? System.IO.Path.Combine(
+                System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                "IronPrompt", "window_settings.json");
             InitializeComponent();
             
             _chatScrollViewer = this.FindControl<ScrollViewer>("ChatScrollViewer");

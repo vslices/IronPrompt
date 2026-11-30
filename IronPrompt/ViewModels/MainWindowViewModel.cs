@@ -1032,7 +1032,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_chatProvider is IDisposable disposable) disposable.Dispose();
     }
 
-    public MainWindowViewModel(IChatProvider chatProvider)
+    public MainWindowViewModel(IChatProvider chatProvider, string? storageRoot = null)
     {
         _chatProvider = chatProvider ?? throw new ArgumentNullException(nameof(chatProvider));
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronPrompt");
@@ -1042,6 +1042,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IronPrompt.Harness", config.StorageKey);
             HarnessStatus = $"Local Harness · Principal {config.Principal} · Research {config.Research} · Extract {config.Extract} · {config.Capture} · preflight on first send";
         }
+        root = storageRoot is null ? root : Path.GetFullPath(storageRoot);
         _storagePath = Path.Combine(root, "Sessions");
         _imagesPath = Path.Combine(root, "Images");
         _selectedSession = new ChatSessionViewModel
