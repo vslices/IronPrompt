@@ -20,7 +20,7 @@ namespace IronPrompt.Services;
 // A presentation-neutral request. The provider owns the transport and wire format.
 public sealed record ChatInputMessage(string Role, string Content, string Thinking, IReadOnlyList<string> ImagePaths);
 public sealed record ChatRequest(string SessionId, string Model, IReadOnlyList<ChatInputMessage> Messages);
-public sealed record ChatUpdate(string Content, string Thinking, bool Done);
+public sealed record ChatUpdate(string Content, string Thinking, bool Done, string? ExecutionSummary = null);
 
 public interface IChatProvider
 {

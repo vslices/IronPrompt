@@ -31,10 +31,13 @@ namespace IronPrompt
         {
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
+                var vm = new MainWindowViewModel();
                 desktop.MainWindow = new MainWindow
                 {
-                    DataContext = new MainWindowViewModel(),
+                    DataContext = vm,
+                    Title = vm.IsHarnessMode ? "Agent Harness Chat" : "IronPrompt"
                 };
+                desktop.Exit += (_, _) => vm.Dispose();
             }
 
             base.OnFrameworkInitializationCompleted();

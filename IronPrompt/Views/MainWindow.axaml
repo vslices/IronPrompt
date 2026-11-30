@@ -131,7 +131,7 @@ limitations under the License.
                                Margin="20,40,20,20"/>
                 </Border>
                 
-                <Button Grid.Row="1" Command="{Binding CreateNewSessionCommand}" Margin="20,0,20,20" CornerRadius="20" HorizontalAlignment="Stretch">
+                <Button Grid.Row="1" IsEnabled="{Binding CanSwitchSession}" Command="{Binding CreateNewSessionCommand}" Margin="20,0,20,20" CornerRadius="20" HorizontalAlignment="Stretch">
                     <Button.Background>
                         <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
                             <GradientStop Color="#00B4D8" Offset="0"/>
@@ -141,7 +141,7 @@ limitations under the License.
                     <TextBlock Text="{Binding YeniSohbetButton}" Foreground="White" FontSize="16" HorizontalAlignment="Center" Margin="0,8"/>
                 </Button>
 
-                <ListBox Grid.Row="2" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" Background="Transparent" BorderThickness="0">
+                <ListBox Grid.Row="2" IsEnabled="{Binding CanSwitchSession}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" Background="Transparent" BorderThickness="0">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ChatSessionViewModel">
                             <Grid VerticalAlignment="Center" Background="Transparent" Margin="5,5,5,5">
@@ -253,7 +253,7 @@ limitations under the License.
                             <Ellipse Width="8" Height="8" Fill="#00B4D8" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding ModelLabel}" Foreground="#A0A0B0" FontSize="13" VerticalAlignment="Center"/>
                             <Button Command="{Binding OpenModelManagerCommand}"
-                                    IsEnabled="{Binding CanSendPrompt}"
+                                    IsEnabled="{Binding CanManageModels}"
                                     Background="#201F30"
                                     Foreground="White"
                                     BorderBrush="#334155"
@@ -381,6 +381,9 @@ limitations under the License.
                                         </StackPanel>
                                     </Border>
                                     
+                                    <Border IsVisible="{Binding HasExecutionSummary}" Margin="40,0,0,10" Padding="10" CornerRadius="8" Background="#0DFFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1">
+                                        <SelectableTextBlock Text="{Binding ExecutionSummary}" TextWrapping="Wrap" Foreground="#A0A0B0" FontSize="12"/>
+                                    </Border>
                                     <ItemsControl ItemsSource="{Binding Parts}" Margin="40,0,0,0">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:MessagePartViewModel">                                                <Panel>
@@ -487,6 +490,7 @@ limitations under the License.
                 </ScrollViewer>
 
                 <StackPanel Grid.Row="2" Margin="20,10,20,40" Spacing="10">
+                    <TextBlock IsVisible="{Binding IsHarnessMode}" Text="{Binding HarnessStatus}" TextWrapping="Wrap" Foreground="#A0A0B0" FontSize="12"/>
                     <!-- Ollama Offline Warning Banner -->
                     <Border IsVisible="{Binding !IsOllamaOnline}" 
                             Background="#331818" 
@@ -600,7 +604,7 @@ limitations under the License.
                         <Button Grid.Column="0" 
                                 Click="AttachImageButton_Click" 
                                 ToolTip.Tip="{Binding ImageAttachTooltip}"
-                                IsEnabled="{Binding IsAttachmentEnabled}" 
+                                IsEnabled="{Binding IsAttachmentEnabled}" IsVisible="{Binding !IsHarnessMode}"
                                 Width="36" Height="36" CornerRadius="18" 
                                 Margin="0,0,10,0"
                                 Padding="0"

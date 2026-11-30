@@ -16,14 +16,10 @@ limitations under the License.
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="IronPrompt.App"
-             xmlns:local="using:IronPrompt"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
-    <Application.DataTemplates>
-        <local:ViewLocator/>
-    </Application.DataTemplates>
-  
+    <!-- The chat uses explicit, compiled data templates; no reflection-based view locator. -->
     <Application.Styles>
         <FluentTheme />
     </Application.Styles>
