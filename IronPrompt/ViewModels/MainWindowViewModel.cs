@@ -766,6 +766,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnIsGeneratingChanged(bool value)
     {
+        OnPropertyChanged(nameof(CanSwitchSession));
         OnPropertyChanged(nameof(CanSendPrompt));
         OnPropertyChanged(nameof(CanManageModels));
         OnPropertyChanged(nameof(IsAttachmentEnabled));
@@ -775,6 +776,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public bool IsAttachmentEnabled => !IsHarnessMode && IsModelVisionCompatible && CanSendPrompt;
     public bool CanManageModels => !IsHarnessMode && CanSendPrompt;
+    public bool CanSwitchSession => !IsHarnessMode || !IsGenerating;
     public bool IsHarnessMode => _chatProvider is HarnessChatProvider;
     [ObservableProperty]
     private string _harnessStatus = string.Empty;

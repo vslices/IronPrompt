@@ -131,7 +131,7 @@ limitations under the License.
                                Margin="20,40,20,20"/>
                 </Border>
                 
-                <Button Grid.Row="1" Command="{Binding CreateNewSessionCommand}" Margin="20,0,20,20" CornerRadius="20" HorizontalAlignment="Stretch">
+                <Button Grid.Row="1" IsEnabled="{Binding CanSwitchSession}" Command="{Binding CreateNewSessionCommand}" Margin="20,0,20,20" CornerRadius="20" HorizontalAlignment="Stretch">
                     <Button.Background>
                         <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
                             <GradientStop Color="#00B4D8" Offset="0"/>
@@ -141,7 +141,7 @@ limitations under the License.
                     <TextBlock Text="{Binding YeniSohbetButton}" Foreground="White" FontSize="16" HorizontalAlignment="Center" Margin="0,8"/>
                 </Button>
 
-                <ListBox Grid.Row="2" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" Background="Transparent" BorderThickness="0">
+                <ListBox Grid.Row="2" IsEnabled="{Binding CanSwitchSession}" ItemsSource="{Binding Sessions}" SelectedItem="{Binding SelectedSession}" Background="Transparent" BorderThickness="0">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ChatSessionViewModel">
                             <Grid VerticalAlignment="Center" Background="Transparent" Margin="5,5,5,5">
