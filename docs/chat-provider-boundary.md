@@ -1,0 +1,5 @@
+# Chat provider boundary
+
+Upstream-friendly first step: presentation consumes a typed asynchronous stream instead of building Ollama chat HTTP requests itself. Model management, settings and connection checks remain Ollama-specific. No new packages or WebViews; NativeAOT remains enabled. Existing history projection is intentionally preserved. A response with both content and thinking now processes both fields. End-of-stream without a completion marker and provider error records are explicit failures. The selected session is captured for the duration of a send so output is not saved to a different selected conversation. Cancellation is accepted at the provider boundary; no claim of remote engine cancellation or new cancellation UI.
+
+ProviderSmoke exercises the real request encoder and stream decoder using an in-memory HTTP handler. Windows verification publishes and runs the NativeAOT smoke executable and publishes IronPrompt. This is not a UI/performance benchmark. No automatic external provider fallback.

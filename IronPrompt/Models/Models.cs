@@ -132,6 +132,9 @@ namespace IronPrompt.Models
 
     public class OllamaChatResponseChunk
     {
+        [JsonPropertyName("error")]
+        public string Error { get; set; } = string.Empty;
+
         [JsonPropertyName("model")]
         public string Model { get; set; } = string.Empty;
 

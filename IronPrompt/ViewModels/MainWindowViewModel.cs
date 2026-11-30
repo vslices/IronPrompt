@@ -13,6 +13,8 @@
 // limitations under the License.
 
 using IronPrompt.Models;
+using IronPrompt.Services;
+using System.Collections.Generic;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
@@ -1004,8 +1006,14 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
 
-    public MainWindowViewModel()
+    private static readonly HttpClient ChatHttpClient = new();
+    private readonly IChatProvider _chatProvider;
+
+    public MainWindowViewModel() : this(new OllamaChatProvider(ChatHttpClient)) { }
+
+    public MainWindowViewModel(IChatProvider chatProvider)
     {
+        _chatProvider = chatProvider ?? throw new ArgumentNullException(nameof(chatProvider));
         _selectedSession = new ChatSessionViewModel
         {
             Id = "loading",
@@ -1231,7 +1239,8 @@ public partial class MainWindowViewModel : ObservableObject
         await StartOllamaConnectionCheck();
         if (string.IsNullOrWhiteSpace(InputText) || SelectedSession == null || IsGenerating || !IsOllamaOnline) return;
 
-        var modelName = string.IsNullOrWhiteSpace(SelectedSession.Subtitle) ? "gemma4:e4b" : SelectedSession.Subtitle;
+        var session = SelectedSession;
+        var modelName = string.IsNullOrWhiteSpace(session.Subtitle) ? "gemma4:e4b" : session.Subtitle;
 
         // Verify model exists before sending prompt to avoid 404 rejections
         bool modelExists = await VerifyModelExistsAsync(modelName);
@@ -1245,7 +1254,7 @@ public partial class MainWindowViewModel : ObservableObject
                 IsWaiting = false 
             };
             warningMessage.AppendAndParse(warningText);
-            SelectedSession.Messages.Add(warningMessage);
+            session.Messages.Add(warningMessage);
 
             _ = OpenModelManager();
             return;
@@ -1272,98 +1281,39 @@ public partial class MainWindowViewModel : ObservableObject
         {
             userMessage.ImagePaths.Add(imgPath);
         }
-        SelectedSession.Messages.Add(userMessage);
+        session.Messages.Add(userMessage);
         PendingImagePaths.Clear();
 
         var gemmaMessage = new ChatMessageViewModel { SenderName = modelName, IsUser = false, IsWaiting = true };
-        SelectedSession.Messages.Add(gemmaMessage);
+        session.Messages.Add(gemmaMessage);
 
         try
         {
             IsGenerating = true;
-            using var client = new HttpClient();
-            
-            // Build the full chat history request
-            var requestData = new OllamaChatRequest
-            {
-                Model = modelName,
-                Stream = true
-            };
-
-            foreach (var msg in SelectedSession.Messages)
+            var messages = new List<ChatInputMessage>();
+            foreach (var msg in session.Messages)
             {
                 if (msg == gemmaMessage) continue;
-
-                string content = msg.GetRawContent();
-                if (!msg.IsUser && msg.HasThinking && !string.IsNullOrEmpty(msg.ThinkingText))
-                {
-                    content = $"<think>\n{msg.ThinkingText}\n</think>\n{content}";
-                }
-
-                var ollamaMsg = new OllamaChatMessage
-                {
-                    Role = msg.IsUser ? "user" : "assistant",
-                    Content = content
-                };
-
-                if (msg.ImagePaths.Count > 0)
-                {
-                    ollamaMsg.Images = new System.Collections.Generic.List<string>();
-                    foreach (var path in msg.ImagePaths)
-                    {
-                        try
-                        {
-                            if (File.Exists(path))
-                            {
-                                byte[] bytes = File.ReadAllBytes(path);
-                                string base64 = Convert.ToBase64String(bytes);
-                                ollamaMsg.Images.Add(base64);
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            System.Diagnostics.Debug.WriteLine($"Base64 conversion failed: {ex.Message}");
-                        }
-                    }
-                }
-
-                requestData.Messages.Add(ollamaMsg);
+                messages.Add(new ChatInputMessage(msg.IsUser ? "user" : "assistant",
+                    msg.GetRawContent(), msg.HasThinking ? msg.ThinkingText : "",
+                    new List<string>(msg.ImagePaths)));
             }
 
-            var jsonContent = new StringContent(
-                JsonSerializer.Serialize(requestData, OllamaJsonContext.Default.OllamaChatRequest),
-                Encoding.UTF8,
-                "application/json"
-            );
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, "http://localhost:11434/api/chat") { Content = jsonContent };
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-            response.EnsureSuccessStatusCode();
-
-            using var stream = await response.Content.ReadAsStreamAsync();
-            using var reader = new StreamReader(stream);
-
-            while (true)
+            var request = new ChatRequest(session.Id, modelName, messages);
+            await foreach (var update in _chatProvider.StreamAsync(request))
             {
-                var line = await reader.ReadLineAsync();
-                if (line == null) break;
-                if (string.IsNullOrWhiteSpace(line)) continue;
-
-                var chunk = JsonSerializer.Deserialize(line, OllamaJsonContext.Default.OllamaChatResponseChunk);
-                if (chunk != null && chunk.Message != null && (!string.IsNullOrEmpty(chunk.Message.Content) || !string.IsNullOrEmpty(chunk.Message.Thinking)))
-                {
-                    gemmaMessage.AppendAndParse(chunk.Message.Content, chunk.Message.Thinking);
-                }
-
-                if (chunk != null && chunk.Done) break;
+                if (!string.IsNullOrEmpty(update.Thinking))
+                    gemmaMessage.AppendAndParse("", update.Thinking);
+                if (!string.IsNullOrEmpty(update.Content))
+                    gemmaMessage.AppendAndParse(update.Content);
             }
 
-            if ((SelectedSession.Title.StartsWith("Yeni Sohbet") || SelectedSession.Title.StartsWith("New Chat")) && prompt.Length > 15)
+            if ((session.Title.StartsWith("Yeni Sohbet") || session.Title.StartsWith("New Chat")) && prompt.Length > 15)
             {
-                SelectedSession.Title = prompt.Substring(0, 15) + "...";
+                session.Title = prompt.Substring(0, 15) + "...";
             }
 
-            await SaveSessionAsync(SelectedSession);
+            await SaveSessionAsync(session);
         }
         catch (Exception ex)
         {
